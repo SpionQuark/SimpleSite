@@ -1,15 +1,15 @@
 import os, json, hmac
 import sys
 import quart
+from pathlib import Path
 from quart_auth import QuartAuth, AuthUser, login_required, login_user, logout_user
 from SimpleSite.error_registry import ErrorRegistry, DatabaseNotAllowedError
 import SimpleSite.database_helper as dh
 from .stools import *
+from .conf.data import *
 from dotenv import load_dotenv
 from os import getenv
 load_dotenv()
-
-from .conf.data import TYPE_MAP
 
 def _caller_dir(dir:str="templates") -> str:
     """
@@ -87,6 +87,56 @@ class App:
                     return self.quart.Markup(html)
         self.app.add_url_rule(route, route, view)
 
+    def hostFolder(self, base_route: str, folder, mode="noext", secure=False, **kwargs):
+        """
+        Host all files of a folder at a certain endpoint collection. Using ``mode`` you can host it with three
+        different modes:
+        1. ``noext``: strips extensions for cleaner paths
+        2. ``ext``: paths are exactly as the file name
+        3. ``dict``: dict mode, where you can say which file has which path
+        """
+        if base_route.startswith("/"):
+            base_route = base_route[1:]
+        if os.path.isdir(folder):
+            for f in os.listdir(folder):
+                if f.startswith("."):
+                    continue
+                if kwargs and kwargs.get("exclude") and f in kwargs.get("exclude"):
+                    continue
+                if os.path.isdir(os.path.join(folder, f)):
+                    continue
+                match mode:
+                    case "noext":
+                        f_name = Path(f).stem
+                        if path_registered(self, f"/{base_route}/{f_name}"):
+                            f_name = f
+                    case "ext":
+                        f_name = f
+                    case "dict":
+                        if f in kwargs["paths"]:
+                            f_name = kwargs["paths"][f]
+                        else:
+                            continue
+                    case _:
+                        raise ValueError("Entered unfit mode. Available modes: 'noext', 'ext' and 'dict'")
+                ext = f.split(".")[-1]
+                if ext in MIME_TYPE_MAP:
+                    mt = MIME_TYPE_MAP[ext]
+                else:
+                    mt = "text/plain"
+                path = Path(f"{folder}/{f}")
+                if secure:
+                    @login_required
+                    async def serve(path=path, mt=mt):
+                        return self.quart.Response(path.read_bytes(), mimetype=mt)
+                else:
+                    async def serve(path=path, mt=mt):
+                        return self.quart.Response(path.read_bytes(), mimetype=mt)
+
+                self.app.add_url_rule(f"/{base_route}/{f_name}", f"{base_route}_{f_name}", serve)
+        else:
+            raise NotADirectoryError("The folder turned out to not be a folder.")
+    
     def createLogin(self, route: str, html: str = None, referal: str = "/", **kwargs):
         """
         Registers a login endpoint. GET serves the login form, POST checks the
