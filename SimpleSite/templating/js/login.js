@@ -12,6 +12,12 @@ customElements.define(
         }
         // Moved build to connectedCallback()
         // so we can use schema
+
+        renderSnippet(html){
+            html = html.replace(/\{\{.*?\}\}/g, '');
+            this.innerHTML = html
+        }
+
         connectedCallback(){
             let html = `
             <div class=form-card>
@@ -33,15 +39,10 @@ customElements.define(
                     html = html.replace("{{ title }}", `<h2>${schema.title}</h2>`);
                 }
                 html = html.replace("{{ min_leng }}", schema.psw_length || 6);
-            } 
+            }
             catch (e) {
                 console.log('Building login-form failed', e);
             }
-            renderSnippet(html);
-        }
-
-        renderSnippet(html){
-            html = html.replace(/\{\{.*?\}\}/g, '');
-            this.innerHTML = html
+            this.renderSnippet(html);
         }
 });
