@@ -24,10 +24,7 @@ Serving a simple static page or two with Quart/Flask normally means writing a ro
 
 ## Install
 
-~Requires Python>=3.10~
-~The PyPI distribution is named `quart-simplesite` (the name `SimpleSite` was already taken), but the import stays the same:~
-
-**PyPI package was removed. Clone Repo and use the package from within the workspace**
+**Clone Repo and use the package from within the workspace**
 
 ```python
 from SimpleSite.easyhost import App
