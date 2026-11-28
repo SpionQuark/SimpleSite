@@ -24,9 +24,6 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/SpionQuark/SimpleSite"
 
-# The distribution is published as "quart-simplesite" (the name "SimpleSite" was
-# already taken on PyPI), but the importable package stays "SimpleSite" so
-# existing code (`from SimpleSite.easyhost import App`) keeps working unchanged.
 [tool.setuptools]
 packages = ["SimpleSite"]
 package-dir = { "SimpleSite" = "." }

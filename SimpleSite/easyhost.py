@@ -70,7 +70,7 @@ class App:
             route = route.replace(" ", "-")
             if os.path.isfile(os.path.join(path, "templates", html)):
                 async def view(html=html, path=path):
-                    return await self.quart.render_template(os.path.join(path, "templates", html))
+                    return await self.quart.render_template( html)
 
             elif os.path.isdir(os.path.join(path, "templates", html)):
                 raise IsADirectoryError("To host a directory use ``host_folder()``")
@@ -82,7 +82,7 @@ class App:
             @login_required
             async def view(html=html, path=path):
                 try:
-                    return await self.quart.render_template(os.path.join(path, "templates", html))
+                    return await self.quart.render_template(  html)
                 except:
                     return self.quart.Markup(html)
         self.app.add_url_rule(route, route, view)
