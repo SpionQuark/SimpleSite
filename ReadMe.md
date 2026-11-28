@@ -1,5 +1,8 @@
 # SimpleSite
 
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue.svg)](LICENSE.md)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)
+
 Host a website in three lines of Python. SimpleSite is a thin, ergonomic layer over [Quart](https://quart.palletsprojects.com/)
 that removes the boilerplate of serving static pages, without hiding Quart underneath if you ever need it.
 
@@ -7,39 +10,83 @@ that removes the boilerplate of serving static pages, without hiding Quart under
 from SimpleSite.easyhost import App
 
 app = App()
-app.hostStatic("/", "index.html")
-app.hostStatic("/about", "<h1>About us</h1>")
+app.hostStatic("/", "<h1>Hello, world!</h1>")
 app.run(port=8000)
 ```
 
-## Why?
+![SimpleSite serving the three-line example above](https://raw.githubusercontent.com/SpionQuark/SimpleSite/main/docs/screenshot.png)
 
-Serving a simple static page or two with Quart/Flask normally means writing a route, a view function and wiring up templates by hand. **Every time**. SimpleSite collapses that down to one call per page, while still giving you:
+## Who this is for
 
-- **File or inline HTML**: point `hostStatic` at a file, a folder or just pass raw HTML directly
+You want to get a page or two on screen — a landing page, a status page, a small password-gated internal tool —
+without reaching for a CMS like WordPress, and without writing the route, the view function and the template
+wiring Quart (or Flask) asks for by hand every single time. SimpleSite is that middle ground: one call per page,
+a real Quart app underneath, nothing hidden.
 
-- **Automatic error pages**: Drop a `404.html` / `500.html` / etc. into your `templates/` folder and SimpleSite serves it automatically on the matching error. No file? You get a built-in fallback instead of a stack trace.
+**Plain Quart**, for one static page:
 
-- Still just Quart: The underlying app is a real `quart.Quart` instance. Nothing is hidden. More on how to still use `quart.Quart` later. You can reach in and use Quart/Jinja features directly whenever you need to.
+```python
+from quart import Quart
 
-## Install
+app = Quart(__name__)
 
-**Clone Repo and use the package from within the workspace**
+@app.route("/")
+async def index():
+    return "<h1>Hello, world!</h1>"
+
+app.run(port=8000)
+```
+
+**SimpleSite**, same result:
 
 ```python
 from SimpleSite.easyhost import App
+
+app = App()
+app.hostStatic("/", "<h1>Hello, world!</h1>")
+app.run(port=8000)
 ```
 
+Beyond that, SimpleSite also gives you:
+
+- **File or inline HTML**: point `hostStatic` at a file, a folder or just pass raw HTML directly.
+- **Automatic error pages**: drop a `404.html` / `500.html` / etc. into your `templates/` folder and SimpleSite serves it automatically on the matching error. No file? You get a built-in fallback instead of a stack trace.
+- **Still just Quart**: the underlying app is a real `quart.Quart` instance. Nothing is hidden — reach in and use Quart/Jinja features directly whenever you need to (see [How to still use Quart](#how-to-still-use-quart-if-needed)).
+
+## Install
+
+SimpleSite isn't on PyPI yet, so for now you use it by cloning the repo next to your own project files:
+
+```bash
+git clone https://github.com/SpionQuark/SimpleSite.git
+cd SimpleSite
+pip install -r SimpleSite/requirements.txt
+```
+
+Then write your app in a file right next to the cloned `SimpleSite/` folder, e.g. `app.py`:
+
+```python
+from SimpleSite.easyhost import App
+
+app = App()
+app.hostStatic("/", "<h1>Hello, world!</h1>")
+app.run(port=8000)
+```
+
+```bash
+python app.py
+```
+
+Open `http://127.0.0.1:8000` — that's the screenshot above.
 
 ## Quick start
 
 ```python
-
 from SimpleSite.easyhost import App
 
 app = App()
 
-# Serve a file
+# Serve a file (looked up in your templates/ folder)
 app.hostStatic("/", "index.html")
 
 # Serve a whole folder (looks for index.html inside it)
@@ -50,7 +97,6 @@ app.hostStatic("/hello", "<h1>Hello, world!</h1>")
 
 # Finally host the page
 app.run(host="127.0.0.1", port=8000)
-
 ```
 
 ## Custom error pages
@@ -70,21 +116,21 @@ Supported codes out of the box: `400, 401, 403, 404, 405, 500, 502, 503`
 
 ## API reference
 
-### `App`
+### `App()`
 
 Creates a new SimpleSite application, wrapping a Quart app internally.
 
-### `app.hostStatic(route: str, source: str, secure: bool = False)`
+### `app.hostStatic(route: str, html: str, secure: bool = False)`
 
-Registers a route
+Registers a route.
 
-| ``source`` is... | Behaviour |
+| ``html`` is...   | Behaviour |
 | ---------------- | --------- |
-| a file path      | Serves that file at ``route``|
-| a directory path | Serves ``index.html`` from that directory |
+| a file path      | Serves that file (from `templates/`) at ``route`` |
+| a directory path | Raises `IsADirectoryError` — use `hostFolder()` instead |
 | a raw HTML string| Serves the string directly as the page content |
 
-To distinguish those three types, SimpleSite checks if the source is a file. If that check misses, it checks if the path is a directory. If that misses too, it currently assumes that it is a raw HTML string.
+To distinguish those, SimpleSite first checks if `html` is a file in `templates/`, then whether it's a directory there. If neither, it's treated as raw HTML.
 
 ---
 
@@ -93,23 +139,38 @@ To distinguish those three types, SimpleSite checks if the source is a file. If 
 ``super duper route to my site``<br> will be parsed  as<br>``/super-duper-route-to-my-site``.
 
 ---
-Hosts with the ``secure=True`` attribute will require being logged in. For that one has to create a ``.env``-file within the project directory (see [Auth / login](#auth--login) below), and ``html`` has to point at a real template file rather than a raw string or directory.
+Routes with ``secure=True`` require being logged in, and ``html`` must point at a real template file rather than a raw string or directory. Auth has to be configured first — see [Auth / login](#auth--login) below.
 
-### `app.createLogin(route: str, html: str = None, admin: bool = False)`
+### `app.hostFolder(base_route: str, folder: str, mode: str = "noext", secure: bool = False, **kwargs)`
 
-Registers a login endpoint at ``route``: `GET` serves the login form, `POST` checks the submitted `user` / `password` form fields and, on success, logs the user in.
+Maps every file in `folder` to a route under `base_route`, file-based-routing style.
+
+- `mode="noext"` (default): strips file extensions for cleaner paths (`file.txt` → `/base_route/file`)
+- `mode="ext"`: paths keep the exact file name (`file.txt` → `/base_route/file.txt`)
+- `mode="dict"`: pass `paths={...}` in `**kwargs` to map specific file names to specific route names
+- `exclude=[...]` in `**kwargs` skips listed file names in any mode
+
+### `app.createLogin(route: str, html: str = None, referal: str = "/", **kwargs)`
+
+Registers a login endpoint at ``route``: `GET` serves the login form, `POST` checks the submitted `user` / `password` form fields and, on success, logs the user in and redirects to `referal`.
 
 - ``html``: optional path to a custom login-page template. If omitted, a minimal built-in form is served.
+- ``referal``: where to send the user after a successful login.
+- ``**kwargs``: passed into the built-in login form's schema — currently `title`, `register` (a registration link) and `psw_length` (minimum password length shown to the user).
 - Requires auth to be configured (see below) — raises if `DEF_USER`/`DEF_PASS`/`SECRET_KEY` aren't set.
 
 ```python
-app.createLogin("/login")
+app.createLogin("/login", referal="/dashboard")
 app.hostStatic("/dashboard", "dashboard.html", secure=True)
 ```
 
+### `app.createForm(route: str, html: str = None, **kwargs)`
+
+*Experimental.* Auto-generates a form from `**kwargs` (field name → default value, which also infers the input type) and stores submissions in the database. Requires `USE_DB=True` in `.env` — raises `DatabaseNotAllowedError` otherwise.
+
 ### ``app.run(host="127.0.0.1", port=5000)``
 
-Starts the server (via [`uvicorn`](https://uvicorn.dev/) under the hood)
+Starts the server (via [`uvicorn`](https://uvicorn.dev/) under the hood).
 
 ### How to still use Quart if needed?
 
@@ -127,28 +188,31 @@ async def index():
 | Name | What it is | What it can be used for |
 | ---   | ---------------- | ------------------------------------- |
 | app   | The Quart-Object | Used to add more routes or websockets |
-| quart | The thing | Call any function requires the application context, but not the object (e.g. ``render_template()``) |
+| quart | The thing | Call any function that requires the application context, but not the object (e.g. ``render_template()``) |
 
 
 ## Structure
 
-### SimpleSite
+Cloning this repo gives you two levels of `SimpleSite/`, which trips people up — here's what each one is:
 
 ```
-SimpleSite/
-├── conf/
-│   ├── paths.toml
-│   └── customs.toml
-├── requirements.txt
-├── ReadMe.md
-├── .gitignore
-├── templates/
-├── .env
-├── easyhost.py
-└── error_registry.py
+SimpleSite/                 ← the git repo you cloned
+├── SimpleSite/              ← the library itself (what `import SimpleSite` points at)
+│   ├── easyhost.py
+│   ├── error_registry.py
+│   ├── database_handler.py
+│   ├── conf/
+│   ├── requirements.txt
+│   └── .env.example
+├── templates/                ← YOUR templates (error pages, login page, etc.)
+├── .env                       ← YOUR secrets, copied from SimpleSite/.env.example
+├── app.py                     ← YOUR app (not part of this repo — you write this)
+└── ReadMe.md
 ```
 
-Content for ``.env``:
+In short: leave the inner `SimpleSite/` folder alone, and put your own script, `templates/` and `.env` next to it, not inside it.
+
+Copy `SimpleSite/.env.example` to `.env` at your project root and fill in what you need:
 
 ```.env
 DEF_USER='Admin-Username'
@@ -157,12 +221,12 @@ SECRET_KEY='some-long-random-string'
 USE_DB=True
 ```
 
-| Fieldname | What it is used for | IsRequired | What happens without? |
+| Fieldname | What it is used for | Required | What happens without it? |
 | --------- | ------------------- | ---------- | --------------------- |
-| DEF_USER  | The username you need for any login added using SimpleSite | False | Auth is considered disabled: `createLogin()` and `secure=True` both raise, since there's no login to check against |
-| DEF_PASS  | The password you need for any login added using SimpleSite | False | Same as above |
+| DEF_USER  | The username you need for any login added using SimpleSite | No | Auth is considered disabled: `createLogin()` and `secure=True` both raise, since there's no login to check against |
+| DEF_PASS  | The password you need for any login added using SimpleSite | No | Same as above |
 | SECRET_KEY | Signs the login session cookie (via `quart-auth`) | Only if `DEF_USER`/`DEF_PASS` are set | The app refuses to start (`RuntimeError`) — a login without a secret key can't be trusted |
-| USE_DB | Determine if the DB should be used | False | The database won't be used. However, if ``DEF_PASS`` and ``DEF_USER`` are given it uses plain-text comparison. With DB an Argon2 hash will be used.
+| USE_DB | Whether logins/forms are backed by a real database | No | Falls back to comparing `DEF_USER`/`DEF_PASS` directly — see the warning below |
 
 ## Auth / login
 
@@ -172,40 +236,25 @@ Set `DEF_USER` and `DEF_PASS` in `.env` to turn auth on. Once that's done, `SECR
 from SimpleSite.easyhost import App
 
 app = App()
-app.createLogin("/login")
+app.createLogin("/login", referal="/admin")
 app.hostStatic("/", "index.html")
 app.hostStatic("/admin", "admin.html", secure=True)
 app.run(port=8000)
 ```
 
-Without `USE_DB`, credentials are checked directly against `DEF_USER`/`DEF_PASS`. With `USE_DB=True`, credentials are checked against the database instead (Argon2-hashed).
-
-
-### Project built with SimpleSite
-
-```
-SimpleSite/
-Project/
-├── main.py
-├── templates (folder with all html-files)
-├── static (folder with all scripts/stylesheets etc)
-└── others
-```
-
-Import for ``main.py``
-
-```python
-from SimpleSite.easyhost import App
-```
-
-
+> **Without `USE_DB=True`, your password is checked in plain text** (a constant-time string comparison against `DEF_PASS` — not hashed, not salted, no database). That's fine for a throwaway demo or something only you will ever hit, but it is not something you should expose on the internet or reuse a real password for.
+>
+> Set `USE_DB=True` for anything that matters: credentials are then stored and checked as **Argon2 hashes** instead.
 
 ## Roadmap
 
-See issues for new features.
-
+- [x] `hostFolder()`: auto-map an entire directory to routes, file-based-routing style
+- [ ] Dev mode with live reload
+- [ ] Config file support for error template overrides
+- [x] Login-Templating (`createLogin(html=...)`)
+- [ ] PyPI release (`pip install quart-simplesite`)
 
 
 # License
 
-**MIT**
+[**PolyForm Noncommercial 1.0.0**](LICENSE.md) — free for personal, educational and other noncommercial use. For commercial use, contact the author.

@@ -31,13 +31,14 @@ def _env_flag(name: str, default: bool = False) -> bool:
 
 class App:
 
-    def __init__(self):
+    def __init__(self, style="default"):
         self.app = quart.Quart(__name__, template_folder=_caller_dir(), static_folder=_caller_dir("static"))
         self.quart = quart
         self.db_flag = _env_flag("USE_DB")
         self.auth = bool(getenv("DEF_USER")) and bool(getenv("DEF_PASS"))
         self.default_style = str(getenv("DEFAULT_STYLE"))
         self.class_inject = _env_flag("CLASS_INJECT", False)
+        self.style = style
         if self.auth:
             secret_key = getenv("SECRET_KEY")
             if not secret_key:
@@ -72,12 +73,11 @@ class App:
                     return await self.quart.render_template(os.path.join(path, "templates", html))
 
             elif os.path.isdir(os.path.join(path, "templates", html)):
-                async def view(html=html, path=path):
-                    return await self.quart.send_from_directory(os.path.join(path, "templates", html), 'index.html')
-
+                raise IsADirectoryError("To host a directory use ``host_folder()``")
             else:
                 async def view(html=html):
-                    return self.quart.Markup(html)
+                    html = self.quart.Markup('<link id="base_style" rel="stylesheet" href="{{ style }}">' + html)
+                    return await self.quart.render_template_string(html)
         else:
             @login_required
             async def view(html=html, path=path):
@@ -169,8 +169,9 @@ class App:
         async def login_page():
             schema = parse_login_schema()
             if html:
-                return await self.quart.render_template(html, schema)
+                return await self.quart.render_template(html, schema=schema)
             return await self.quart.render_template_string(
+                '<link id="base_style" rel="stylesheet" href="{{ style }}">'
                 '<login-form>{{schema | tojson }}</login-form>'
                 '<script src="{{ login }}"></script>', schema=schema
             )
@@ -239,6 +240,7 @@ class App:
             schema = parseArgsToSchema(**kwargs)
             if not html:
                 return await self.quart.render_template_string('''
+                <link id="base_style" rel="stylesheet" href="{{ style }}">
                 <auto-form>{{ schema | tojson }}</auto-form>
                 <script src={{ auto_form }}></script>
                 ''', schema=schema)
@@ -266,6 +268,18 @@ class App:
             rule=f"{route}/submit", endpoint=f"{route}_form_submit", methods=["POST"], view_func=receive_answer
         )
 
+    async def inject_snippet(self, response):
+        if response.mimetype == "text/html":
+            data = await response.get_data()
+            if b"</head>" in data:
+                if not b"base_style" in data:
+                    snippet = await self.quart.render_template_string(
+                    '<link id="base_style" rel="stylesheet" href="{{ style }}">'
+                    )
+                    data = data.replace(b"</head>", snippet.encode() + b"</head>", 1)
+                    response.set_data(data)
+        return response
+
     def run(self, host='127.0.0.1', port=5000):
         """
         Runs the Quart app.
@@ -275,6 +289,8 @@ class App:
         """
 
         self._init_necessary_paths()
+
+        self.app.after_request(self.inject_snippet)
 
         @self.app.before_serving
         async def initRequirements():
@@ -291,8 +307,9 @@ class App:
         def inject_simplesite_assets() -> dict[str, str]:
             from quart import url_for
             return {
-                "login": url_for(endpoint="script_inject.static", filename="js/login.js"),
-                "auto_form": url_for(endpoint="script_inject.static", filename="js/auto-form.js")
+                "login": url_for(endpoint="any_inject.static", filename="js/login.js"),
+                "auto_form": url_for(endpoint="any_inject.static", filename="js/auto-form.js"),
+                "style": url_for(endpoint="any_inject.static", filename=f"css/{self.style}.css")
             }
 
         from uvicorn import run

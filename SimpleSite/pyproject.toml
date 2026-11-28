@@ -8,7 +8,7 @@ version = "0.1.1"
 description = "Host a website in three lines of Python. A thin, ergonomic layer over Quart."
 readme = "ReadMe.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = { text = "PolyForm Noncommercial 1.0.0" }
 authors = [
     { name = "SpionQuark", email = "quirin.weber@sollerto.de" },
 ]
