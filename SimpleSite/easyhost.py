@@ -1,20 +1,20 @@
 import os, json, hmac
 import sys
 import quart
-from quart_auth import QuartAuth, AuthUser, login_required, login_user
+from quart_auth import QuartAuth, AuthUser, login_required, login_user, logout_user
 from SimpleSite.error_registry import ErrorRegistry, DatabaseNotAllowedError
 import SimpleSite.database_helper as dh
+from .stools import *
 from dotenv import load_dotenv
 from os import getenv
 load_dotenv()
 
-from conf.data import TYPE_MAP
+from .conf.data import TYPE_MAP
 
 def _caller_dir(dir:str="templates") -> str:
     """
     Resolve the given folder relative to the script that's actually being
-    run (e.g. test.py), not relative to this module's location inside the
-    SimpleSite package.
+    run (e.g. test.py).
     """
     main_module = sys.modules.get("__main__")
     main_file = getattr(main_module, "__file__", None)
@@ -87,7 +87,7 @@ class App:
                     return self.quart.Markup(html)
         self.app.add_url_rule(route, route, view)
 
-    def createLogin(self, route: str, html: str = None, referal: str = "/"):
+    def createLogin(self, route: str, html: str = None, referal: str = "/", **kwargs):
         """
         Registers a login endpoint. GET serves the login form, POST checks the
         submitted credentials and, on success, logs the user in via quart-auth.
@@ -103,17 +103,33 @@ class App:
                 "createLogin() requires DEF_USER and DEF_PASS to be set in .env"
             )
 
+        def parse_login_schema():
+            print(kwargs)
+            return {
+                "title": kwargs["title"] if kwargs else None,
+                "register": kwargs["register"] if kwargs else False,
+                "psw_length": kwargs["psw_length"] if kwargs else None
+            }
+                
+
         if not route.startswith("/"):
             route = "/" + route
         route = route.replace(" ", "-")
 
         async def login_page():
+            schema = parse_login_schema()
             if html:
-                return await self.quart.render_template(html)
+                return await self.quart.render_template(html, schema)
             return await self.quart.render_template_string(
-                '<login-form></login-form>'
-                '<script src="{{ login }}"></script>'
+                '<login-form>{{schema | tojson }}</login-form>'
+                '<script src="{{ login }}"></script>', schema=schema
             )
+
+        async def logout():
+            html = "<h1>Logged out</h1><p>You should be redirected to <a href='/'>here<a>.</p><script>window.location.href='/';</script>"
+            logout_user()
+            return self.quart.Response(html, 200, headers={"Location": "/"})
+
 
         async def login():
             form = await self.quart.request.form
@@ -142,6 +158,8 @@ class App:
 
         self.app.add_url_rule(route, f"{route}_login_get", login_page, methods=["GET"])
         self.app.add_url_rule(route, f"{route}_login_post", login, methods=["POST"])
+        if not path_registered(self.app, "/logout"):
+            self.app.add_url_rule("/logout", f"{route}_logout", logout)
 
     def _init_necessary_paths(self):
         @self.app.route("/favicon.ico")
