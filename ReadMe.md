@@ -202,10 +202,7 @@ from SimpleSite.easyhost import App
 
 ## Roadmap
 
-- [ ]  hostFolder(): auto-map an entire directory to routes, file-based-routing style
-- [ ] Dev mode with live reload
-- [ ] Config file support for error template overrides
-- [x] Login-Templating (`createLogin(html=...)`)
+See issues for new features.
 
 
 
