@@ -22,7 +22,7 @@ customElements.define(
           String(s).replace(/[&<>"']/g, (c) => ({
             "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
           }[c]));
-  
+        console.log(schema)
         this.innerHTML = `
           <div class="form-card mt-2">
             ${schema.title ? `<h2>${esc(schema.title)}</h2>` : ""}
@@ -34,7 +34,7 @@ customElements.define(
                 <button class="btn-block mt-1" type="submit">Log in</button>
               </div>
             </form>
-            ${schema.register
+            ${schema.register != null
               ? `<div class="form-footer">No account? <a href="${esc(schema.register)}">Register</a></div>`
               : ""}
           </div>`;

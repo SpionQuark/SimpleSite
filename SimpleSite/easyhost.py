@@ -136,17 +136,62 @@ class App:
                 self.app.add_url_rule(f"/{base_route}/{f_name}", f"{base_route}_{f_name}", serve)
         else:
             raise NotADirectoryError("The folder turned out to not be a folder.")
-    
-    def createLogin(self, route: str, html: str = None, referal: str = "/", **kwargs):
-        """
-        Registers a login endpoint. GET serves the login form, POST checks the
-        submitted credentials and, on success, logs the user in via quart-auth.
 
-        Requires DEF_USER/DEF_PASS (and therefore SECRET_KEY) to be set in .env.
-        
-        param route: The route where the login lives
-        param html: The login template file
-        param referal: Where the user should be rerouted after login succesfully
+    def createRegister(self, route: str, html: str = None, referal: str = None, **kwargs):
+
+        if not route.startswith("/"):
+                route = "/" + route
+        route = route.replace(" ", "-")
+
+        def createSchema():
+            return {
+                "title": kwargs.get("title"),
+                "psw_length": kwargs.get("psw_length"),
+                "mail_req": kwargs.get("mail_req", False),
+                "login": kwargs.get("login")
+            }
+
+        async def registerPage():
+            schema = createSchema()
+            if html:
+                return await self.quart.render_template(html, schema=schema)
+            return await self.quart.render_template_string(
+                '<link id="base_style" rel="stylesheet" href="{{ style }}">'
+                '<register-form>{{ schema | tojson }}</register-form>'
+                '<script src="{{ register }}"></script>', schema=schema
+            )
+        self.app.add_url_rule(f"/{route}", f"{route}_register_get", registerPage, methods=["GET"])
+
+    
+    def createLogin(self, route: str, html: str = None, referal: str = "/", mail_req: bool = False, **kwargs):
+        """
+        Registers a login endpoint and, if not already present, a /logout endpoint.
+
+        GET serves the login form. POST checks the submitted credentials (against
+        the database if one is configured, otherwise against DEF_USER/DEF_PASS from
+        .env) and, on success, logs the user in via quart-auth.
+
+        Requires auth to be configured (DEF_USER/DEF_PASS and therefore SECRET_KEY
+        in .env), otherwise a RuntimeError is raised.
+
+        :param route: Path the login page lives at. A leading "/" is added if
+            missing and spaces are replaced with "-".
+        :param html: Optional login template. If omitted, a built-in
+            <login-form> component is rendered instead.
+        :param referal: Path to redirect to after a successful login.
+        :param **kwargs:
+        :param title: Title shown on the login form.
+        :param register: Route of a register page (truthy value also enables
+            the register link/flow).
+        :param psw_length: Minimum password length shown/enforced by the form.
+        :param c_reg: If truthy together with `register`, createRegister() is
+            called to create the register endpoint as well.
+        :param reg_html: Template for the register page (used with `c_reg`).
+        :param reg_ref: Redirect target after successful registration (used with
+            `c_reg`).
+        :param reg_title: Title of the register page
+
+        :raises RuntimeError: if auth is not configured.
         """
         if not self.auth:
             raise RuntimeError(
@@ -154,13 +199,15 @@ class App:
             )
 
         def parse_login_schema():
-            print(kwargs)
             return {
-                "title": kwargs["title"] if kwargs else None,
-                "register": kwargs["register"] if kwargs else False,
-                "psw_length": kwargs["psw_length"] if kwargs else None
+                "title": kwargs.get("title", None),
+                "register": kwargs.get("register", False),
+                "psw_length": kwargs.get("psw_length", None),
+                "mail_req": mail_req
             }
-                
+        if kwargs.get("register") and kwargs.get("c_reg"):
+            print(f"Creating register for {route}")
+            self.createRegister(kwargs.get("register"), kwargs.get("reg_html", None), kwargs.get("reg_ref"), psw_length=kwargs.get("psw_length", 10), title=kwargs.get("reg_title", "Register"), mail_req=mail_req, login=route)
 
         if not route.startswith("/"):
             route = "/" + route
@@ -168,12 +215,13 @@ class App:
 
         async def login_page():
             schema = parse_login_schema()
+            print(f"Creating login with {schema}")
             if html:
                 return await self.quart.render_template(html, schema=schema)
             return await self.quart.render_template_string(
                 '<link id="base_style" rel="stylesheet" href="{{ style }}">'
-                '<login-form>{{schema | tojson }}</login-form>'
-                '<script src="{{ login }}"></script>', schema=schema
+                '<login-form>{{ schema | tojson }}</login-form>'
+                '<script src="{{ login }}" defer></script>', schema=schema
             )
 
         async def logout():
@@ -314,7 +362,8 @@ class App:
             return {
                 "login": url_for(endpoint="any_inject.static", filename="js/login.js"),
                 "auto_form": url_for(endpoint="any_inject.static", filename="js/auto-form.js"),
-                "style": url_for(endpoint="any_inject.static", filename=f"css/{self.style}.css")
+                "style": url_for(endpoint="any_inject.static", filename=f"css/{self.style}.css"),
+                "register": url_for(endpoint="any_inject.static", filename="js/register.js")
             }
 
         from uvicorn import run
