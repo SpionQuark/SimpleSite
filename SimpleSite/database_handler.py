@@ -18,6 +18,17 @@ class Database:
         self._write_lock = asyncio.Lock()
         self._initialized = False
 
+    async def initBase(self):
+        async with self.transaction() as conn:
+            await conn.execute('''
+            CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name VARCHAR(255) NOT NULL,
+            pass_hash TEXT NOT NULL,
+            perms INT DEFAULT 10
+            )
+            ''')
+
     async def connect(self):
         """
         Opens the write connection and the read pool. Call once, e.g. during app startup.
@@ -39,6 +50,7 @@ class Database:
             self._read_pool.put_nowait(conn)
 
         self._initialized = True
+        await self.initBase()
 
     async def close(self):
         """

@@ -289,15 +289,20 @@ class App:
         """
 
         self._init_necessary_paths()
-
+        
         self.app.after_request(self.inject_snippet)
 
         @self.app.before_serving
         async def initRequirements():
             if self.db_flag:
                 await dh.start()
-                if self.auth:
+                if self.auth and not await dh.user_exists(getenv("DEF_USER")):
                     await dh.register_user(getenv("DEF_USER"), getenv("DEF_PASS"))
+
+        @self.app.after_serving
+        async def shutdown():
+            if self.db_flag:
+                await dh.db.close()
 
         from SimpleSite.blueprints import bp_scripts
 
