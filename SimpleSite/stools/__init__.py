@@ -11,3 +11,9 @@ def list_all_routes(app):
 def is_file(path):
     import os
     return os.path.isfile(path)
+
+def sani_route(route: str):
+    if not route.startswith("/"):
+        route = "/" + route
+    route = route.replace(" ", "-")
+    return route.lower()

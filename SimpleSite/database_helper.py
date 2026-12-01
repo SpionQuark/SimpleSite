@@ -27,4 +27,6 @@ async def check_login(name, password) -> bool:
 async def user_exists(username) -> bool:
     query = "SELECT id FROM users WHERE name=$1"
     id = await db.query_one(query, (username,))
-    return isinstance(id, int)
+    if not id:
+        return False
+    return isinstance(id.get("id"), int)

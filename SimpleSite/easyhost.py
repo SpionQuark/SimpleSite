@@ -139,9 +139,8 @@ class App:
 
     def createRegister(self, route: str, html: str = None, referal: str = None, **kwargs):
 
-        if not route.startswith("/"):
-                route = "/" + route
-        route = route.replace(" ", "-")
+        route = sani_route(route)
+        referal = sani_route(referal)
 
         def createSchema():
             return {
@@ -150,6 +149,29 @@ class App:
                 "mail_req": kwargs.get("mail_req", False),
                 "login": kwargs.get("login")
             }
+
+        async def getRegister():
+            form = await self.quart.request.form
+            ruser = form.get("user")
+            schema = createSchema()
+            if schema.get("mail_req"):
+                if not "@" in ruser:
+                    return self.quart.jsonify({"reason": "malformed_mail"}), 400
+            rpassword = form.get("password", type=str)
+            if len(rpassword) < schema.get("psw_length", 10):
+                return self.quart.jsonify({"reason": "short_psw", "ml": schema.get("psw_length", 10)}), 400
+            if await dh.user_exists(ruser):
+                return self.quart.jsonify({"reason": "username_taken"}), 400
+            try:
+                await dh.register_user(ruser, rpassword)
+            except Exception:
+                return self.quart.jsonify({"reason": "unknown"}), 400
+            finally:
+                if referal:
+                    return self.quart.jsonify({"reason": "redirect", "path": f"{referal}"}), 200
+                return self.quart.jsonify({"reason": "success"}), 200
+
+            
 
         async def registerPage():
             schema = createSchema()
@@ -160,7 +182,8 @@ class App:
                 '<register-form>{{ schema | tojson }}</register-form>'
                 '<script src="{{ register }}"></script>', schema=schema
             )
-        self.app.add_url_rule(f"/{route}", f"{route}_register_get", registerPage, methods=["GET"])
+        self.app.add_url_rule(f"{route}", f"{route}_register_get", registerPage, methods=["GET"])
+        self.app.add_url_rule(f"{route}", f"{route}_register_post", getRegister, methods=["POST"])
 
     
     def createLogin(self, route: str, html: str = None, referal: str = "/", mail_req: bool = False, **kwargs):
@@ -209,9 +232,8 @@ class App:
             print(f"Creating register for {route}")
             self.createRegister(kwargs.get("register"), kwargs.get("reg_html", None), kwargs.get("reg_ref"), psw_length=kwargs.get("psw_length", 10), title=kwargs.get("reg_title", "Register"), mail_req=mail_req, login=route)
 
-        if not route.startswith("/"):
-            route = "/" + route
-        route = route.replace(" ", "-")
+        route = sani_route(route)
+        referal = sani_route(referal)
 
         async def login_page():
             schema = parse_login_schema()
@@ -268,6 +290,8 @@ class App:
     def createForm(self, route:str, html: str = None, **kwargs):
         if not self.db_flag:
             raise DatabaseNotAllowedError("Set USE_DB=True in your .env file to use forms!")
+
+        route = sani_route(route)
 
         def parseArgsToSchema(**kwargs):
             fields = []
