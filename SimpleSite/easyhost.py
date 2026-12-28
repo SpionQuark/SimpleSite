@@ -160,21 +160,21 @@ class App:
     def createRegister(self, route: str, html: str = None, referal: str = None, **kwargs):
 
         route = sani_route(route)
-        referal = sani_route(referal)
+        referal = sani_route(referal) if referal else "/login"
 
         def createSchema():
             return {
-                "title": kwargs.get("title"),
-                "psw_length": kwargs.get("psw_length"),
-                "mail_req": kwargs.get("mail_req", False),
-                "login": kwargs.get("login")
+                "title": kwargs.get("title", "Sign up"),
+                "psw_length": kwargs.get("psw_length", 10),
+                "mail_reg": kwargs.get("mail_reg", False),
+                "login": kwargs.get("login", "login")
             }
 
         async def getRegister():
             form = await self.quart.request.form
             ruser = form.get("user")
             schema = createSchema()
-            if schema.get("mail_req"):
+            if schema.get("mail_reg"):
                 if not "@" in ruser:
                     return self.quart.jsonify({"reason": "malformed_mail"}), 400
             rpassword = form.get("password", type=str)
@@ -186,10 +186,9 @@ class App:
                 await dh.register_user(ruser, rpassword)
             except Exception:
                 return self.quart.jsonify({"reason": "unknown"}), 400
-            finally:
-                if referal:
-                    return self.quart.jsonify({"reason": "redirect", "path": f"{referal}"}), 200
-                return self.quart.jsonify({"reason": "success"}), 200
+            if referal:
+                return self.quart.jsonify({"reason": "redirect", "path": f"{referal}"}), 200
+            return self.quart.jsonify({"reason": "success"}), 200
 
             
 
@@ -206,7 +205,7 @@ class App:
         self.app.add_url_rule(f"{route}", f"{route}_register_post", getRegister, methods=["POST"])
 
     
-    def createLogin(self, route: str, html: str = None, referal: str = "/", mail_req: bool = False, **kwargs):
+    def createLogin(self, route: str, html: str = None, referal: str = "/", mail_reg: bool = False, **kwargs):
         """
         Registers a login endpoint and, if not already present, a /logout endpoint.
 
@@ -246,11 +245,11 @@ class App:
                 "title": kwargs.get("title", None),
                 "register": kwargs.get("register", False),
                 "psw_length": kwargs.get("psw_length", None),
-                "mail_req": mail_req
+                "mail_reg": mail_reg
             }
         if kwargs.get("register") and kwargs.get("c_reg"):
             print(f"Creating register for {route}")
-            self.createRegister(kwargs.get("register"), kwargs.get("reg_html", None), kwargs.get("reg_ref"), psw_length=kwargs.get("psw_length", 10), title=kwargs.get("reg_title", "Register"), mail_req=mail_req, login=route)
+            self.createRegister(kwargs.get("register"), kwargs.get("reg_html", None), kwargs.get("reg_ref"), psw_length=kwargs.get("psw_length", 10), title=kwargs.get("reg_title", "Register"), mail_reg=mail_reg, login=route)
 
         route = sani_route(route)
         referal = sani_route(referal)
@@ -372,7 +371,7 @@ class App:
                     response.set_data(data)
         return response
 
-    def run(self, host='127.0.0.1', port=5000):
+    def run(self, host='127.0.0.1', port=5000, debug=True):
         """
         Runs the Quart app.
         param host: The host to run the app on. Default is '127.0.0.1'.
@@ -411,4 +410,4 @@ class App:
             }
 
         from uvicorn import run
-        run(self.app, host=host, port=port)
+        run(self.app, host=host, port=port, reload=debug)

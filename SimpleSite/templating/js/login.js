@@ -34,7 +34,7 @@ customElements.define(
                 <button class="btn-block mt-1" type="submit">Log in</button>
               </div>
             </form>
-            ${schema.register != null
+            ${schema.register
               ? `<div class="form-footer">No account? <a href="${esc(schema.register)}">Register</a></div>`
               : ""}
           </div>`;
