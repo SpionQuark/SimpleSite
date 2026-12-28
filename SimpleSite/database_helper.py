@@ -10,7 +10,7 @@ pw = PasswordHasher()
 async def start():
     await db.connect()
 
-async def register_user(name: str, password:str, perms:int=10):
+async def register_user(name: str, password:str, perms:int=0):
     query = "INSERT INTO users(name, pass_hash, perms) VALUES ($1, $2, $3)"
     return await db.execute(query, (name, pw.hash(password), perms,))
 
@@ -23,6 +23,16 @@ async def check_login(name, password) -> bool:
         return pw.verify(row["pass_hash"], password)
     except VerifyMismatchError:
         return False
+
+async def get_user_perms(value) -> int | None:
+    if isinstance(value, int):
+        query = "SELECT perms FROM users WHERE id=$1"
+    else:
+        query = "SELECT perms FROM users WHERE name=$1"
+    row = await db.query_one(query, (value,))
+    if row is None:
+        return None
+    return row.get("perms")
 
 async def user_exists(username) -> bool:
     query = "SELECT id FROM users WHERE name=$1"
