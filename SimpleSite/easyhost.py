@@ -371,7 +371,7 @@ class App:
                     response.set_data(data)
         return response
 
-    def run(self, host='127.0.0.1', port=5000):
+    def run(self, host='127.0.0.1', port=5000, debug=True):
         """
         Runs the Quart app.
         param host: The host to run the app on. Default is '127.0.0.1'.
@@ -410,4 +410,4 @@ class App:
             }
 
         from uvicorn import run
-        run(self.app, host=host, port=port)
+        run(self.app, host=host, port=port, reload=debug)
