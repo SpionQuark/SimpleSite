@@ -23,9 +23,9 @@ class Database:
             await conn.execute('''
             CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name VARCHAR(255) NOT NULL,
+            name VARCHAR(255) NOT NULL UNIQUE,
             pass_hash TEXT NOT NULL,
-            perms INT DEFAULT 10
+            perms INT DEFAULT 0
             )
             ''')
 

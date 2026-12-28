@@ -2,7 +2,8 @@ import os, json, hmac
 import sys
 import quart
 from pathlib import Path
-from quart_auth import QuartAuth, AuthUser, login_required, login_user, logout_user
+from functools import wraps
+from quart_auth import QuartAuth, AuthUser, login_required, login_user, logout_user, current_user
 from SimpleSite.error_registry import ErrorRegistry, DatabaseNotAllowedError
 import SimpleSite.database_helper as dh
 from .stools import *
@@ -50,7 +51,24 @@ class App:
 
         self.error_registry = ErrorRegistry(self.app, self.quart)
 
-    def hostStatic(self, route: str, html: str, secure: bool = False):
+    def requires_perm(self, level = 10):
+        if level > 10:
+            level = 10
+        def decorator(view):
+            @wraps(view)
+            @login_required
+            async def wrapper(*args, **kwargs):
+                if level < 0:
+                    self.quart.abort(403)
+                if self.db_flag:
+                    perms = await dh.get_user_perms(current_user.auth_id)
+                    if perms is None or perms < level:
+                        self.quart.abort(403)
+                return await view(*args, **kwargs)
+            return wrapper
+        return decorator
+
+    def hostStatic(self, route: str, html: str, secure: bool = False, **kwargs):
         """
         A function to host a static page. Can be secure but requires
         the setup of a login which can be created using ``createLogin()``
@@ -58,11 +76,13 @@ class App:
         param route: The route of the endpoint (example.com/<route>)
         param html: Either the path to the file, raw html or a directory
         param secure: Whether the endpoint is locked behind a login
+        param perm: Which permission level is required to access the endpoint (default 10)
         """
         if secure and not self.auth:
             raise RuntimeError(
                 "secure=True requires DEF_USER/DEF_PASS (and SECRET_KEY) to be set in .env"
             )
+        perm = kwargs.get("perm", 10)
         path = os.getcwd()
         if not secure:
             if not route.startswith("/"):
@@ -79,7 +99,7 @@ class App:
                     html = self.quart.Markup('<link id="base_style" rel="stylesheet" href="{{ style }}">' + html)
                     return await self.quart.render_template_string(html)
         else:
-            @login_required
+            @self.requires_perm(perm)
             async def view(html=html, path=path):
                 try:
                     return await self.quart.render_template(  html)
@@ -108,7 +128,7 @@ class App:
                 match mode:
                     case "noext":
                         f_name = Path(f).stem
-                        if path_registered(self, f"/{base_route}/{f_name}"):
+                        if path_registered(self.app, f"/{base_route}/{f_name}"):
                             f_name = f
                     case "ext":
                         f_name = f
@@ -126,7 +146,7 @@ class App:
                     mt = "text/plain"
                 path = Path(f"{folder}/{f}")
                 if secure:
-                    @login_required
+                    @self.requires_perm(kwargs.get("perm", 10))
                     async def serve(path=path, mt=mt):
                         return self.quart.Response(path.read_bytes(), mimetype=mt)
                 else:
@@ -369,7 +389,7 @@ class App:
             if self.db_flag:
                 await dh.start()
                 if self.auth and not await dh.user_exists(getenv("DEF_USER")):
-                    await dh.register_user(getenv("DEF_USER"), getenv("DEF_PASS"))
+                    await dh.register_user(getenv("DEF_USER"), getenv("DEF_PASS"), 10)
 
         @self.app.after_serving
         async def shutdown():
