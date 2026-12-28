@@ -128,7 +128,7 @@ class App:
                 match mode:
                     case "noext":
                         f_name = Path(f).stem
-                        if path_registered(self, f"/{base_route}/{f_name}"):
+                        if path_registered(self.app, f"/{base_route}/{f_name}"):
                             f_name = f
                     case "ext":
                         f_name = f
@@ -146,7 +146,7 @@ class App:
                     mt = "text/plain"
                 path = Path(f"{folder}/{f}")
                 if secure:
-                    @login_required
+                    @self.requires_perm(kwargs.get("perm", 10))
                     async def serve(path=path, mt=mt):
                         return self.quart.Response(path.read_bytes(), mimetype=mt)
                 else:
