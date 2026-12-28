@@ -11,8 +11,11 @@ MIME_TYPE_MAP = {
     "htm": "text/html",
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
+    "png": "image/png",
+    "svg": "image/svg+xml",
     "js": "text/javascript",
     "json": "application/json",
     "md": "text/markdown",
-    "php": "application/x-httpd-php"
+    "php": "application/x-httpd-php",
+    "gif": "image/gif"
 }
